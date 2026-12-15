@@ -16,4 +16,18 @@ Use **Game files → Save** to keep a round as `.word-weaver.json`. Open that fi
 
 **New Words** asks before discarding unsaved progress. After a restart the game has no filename. Save it under a new name to keep the original file. WebOS needs the learning-game-core workspace adapter with `newDocument` for this behavior.
 
-The Node tests cover tile placement, incomplete and incorrect words, duplicate letters, help, feedback, saves, workspace transfers and cancelled restarts with an in-memory host. Updated browser and device coverage remains to be verified.
+The Node tests cover tile placement, incomplete and incorrect words, duplicate letters, help, feedback, saves, workspace transfers and cancelled restarts with an in-memory host. See the browser results below.
+
+## WebOS compatibility review · 15 December 2026
+
+In the sampled production build (`c3fc00c1`), checking an empty word counted an attempt without showing feedback. The preview (`62d69195`) points to the first gap without changing the saved round. Hint letters stay locked through retries. **New Words** starts an untitled puzzle and protects the previous file.
+
+All 14 Node tests passed with learning-game-core `d7a77e4a`. They covered partial words, repeated letters, hints, completion and file recovery in memory.
+
+The guest preview passed six automated Chromium runs on NVIDIA hardware and SwiftShader software rendering at 390, 820 and 1366 pixels wide. The tests checked incomplete entries and finished all eight words. The first task appeared in 0.79–1.13 seconds after launch on the test host. The two smaller layouts used touch emulation. A separate signed-in run saved progress on NVIDIA hardware. A fresh SwiftShader session recovered the same visible progress and downloaded identical file bytes through Files. Physical mobile devices, agent commands and this build on the public site still need separate checks.
+
+The tested tasks worked with software rendering. The browser tests checked the graphics adapter independently with WebGL pixel readbacks. They do not establish a hardware GPU requirement.
+
+**Agent and transfer behavior.** Use the visible controls in a shared session. The offline checks found that calling the model directly can change the save without updating the screen. No standalone agent command interface is certified.
+
+Save a new round under a free filename before transferring it. In an in-memory Files test, saving and the workspace transfer callback produced identical bytes for the same progress. The test also confirmed that a stale revision or changed account blocks an update. A live transfer between devices remains unverified.
