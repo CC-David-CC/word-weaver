@@ -8,9 +8,10 @@ recognition with corrective feedback.
 ```
 session = {
   version, seed, rngState, phase: "solve" | "done",
-  words: [{spelling, hint, definition}], index,
-  tiles: {id, letter, placedAt | null}, slots: (tileId | null)[],
-  hintsUsed, mistakes, score
+  words: [{spelling, definition}], index,
+  tiles: [{id, letter, placedAt: index | null}], slots: (tileId | null)[],
+  revealed: (letter | null)[], hintsUsed, mistakes, attempts, firstTry,
+  wordAttempts, wordHints, wordMistakes, score, stars
 }
 ```
 
@@ -21,11 +22,9 @@ Tiles contain the target word's letters plus bounded distractor letters.
 
 - `place(tileId, slot)` is legal when the tile is unplaced and the slot is
   empty.
-- `return(tileId)` removes a placed tile from its slot.
-- `hint()` reveals the correct letter in one empty slot or speaks the
-  pronunciation at a later presentation stage; the core records which slot was
-  revealed.
-- `submit()` is legal when every slot is filled.
+- `returnTile(tileId)` removes a placed tile from its slot.
+- `hint()` reveals the correct letter in the first empty slot. It returns the slot and letter. With no empty slots it throws without changing the round.
+- `submit()` rejects incomplete words without changing attempts or the saved state. A complete answer returns a success and reward or a mismatch index and the attempted and expected letters.
 
 ## Rules and invariants
 

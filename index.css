@@ -3,7 +3,7 @@
   --weaver-card-bg: #ffffff;
   --weaver-border: #dce775;
   --weaver-text: #33691e;
-  --weaver-accent: #689f38;
+  --weaver-accent: #386f21;
   --weaver-accent-light: #f1f8e9;
   --weaver-touch-target: 44px;
 }
@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
+  /* Desktop reserves the title bar above this content. */
   background: var(--weaver-bg);
   color: var(--weaver-text);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -23,6 +23,7 @@
 }
 
 .weaver-header {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -40,6 +41,7 @@
 }
 
 .weaver-stats {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -57,9 +59,8 @@
 .weaver-main {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 0 auto;
   gap: 12px;
-  min-height: 0;
 }
 
 .weaver-card {
@@ -99,6 +100,8 @@
 }
 
 .weaver-slot {
+  color: var(--weaver-text);
+  box-sizing: border-box;
   width: 52px;
   height: 56px;
   border: 2px dashed #9e9d24;
@@ -120,6 +123,8 @@
 }
 
 .weaver-slot.slot-revealed {
+  opacity: 1;
+  cursor: default;
   background: #c8e6c9;
   border: 2px solid #2e7d32;
   color: #1b5e20;
@@ -158,23 +163,42 @@
   transition: all 0.15s ease;
 }
 
-.weaver-tile:hover {
+.weaver-tile:enabled:hover {
   transform: translateY(-2px);
   background: #fff9c4;
 }
 
-.weaver-tile.tile-placed {
-  opacity: 0.35;
-  pointer-events: none;
+.weaver-tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+  box-shadow: none;
 }
 
-.weaver-tile.tile-selected {
-  outline: 3px solid #ffb300;
-  transform: scale(1.08);
+.weaver-slot[aria-pressed="true"] {
+  border-style: solid;
+  background: #fff9c4;
+}
+
+.word-weaver-app :focus-visible {
+  outline: 3px solid #235e26;
+  outline-offset: 2px;
+}
+
+.word-weaver-app [hidden] {
+  display: none;
+}
+
+.weaver-feedback {
+  margin: 0;
+  padding: 0 4px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .weaver-controls {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
   justify-content: flex-end;
 }
@@ -210,6 +234,27 @@
   gap: 8px;
 }
 
+.word-weaver-app[data-tier="phone"] .weaver-slots-section,
+.word-weaver-app[data-tier="phone"] .weaver-tiles-section {
+  padding: 6px;
+}
+
+.word-weaver-app[data-tier="phone"] .weaver-slots-row,
+.word-weaver-app[data-tier="phone"] .weaver-tiles-pool {
+  gap: 6px;
+}
+
+.word-weaver-app[data-tier="phone"] .weaver-controls {
+  justify-content: center;
+  gap: 6px;
+}
+
+.word-weaver-app[data-tier="phone"] .weaver-btn {
+  flex: 1 1 5rem;
+  padding: 6px;
+  line-height: 1.15;
+}
+
 .word-weaver-app[data-tier="phone"] .weaver-slot {
   width: 44px;
   height: 48px;
@@ -217,7 +262,7 @@
 }
 
 .word-weaver-app[data-tier="phone"] .weaver-tile {
-  min-width: 42px;
+  min-width: 44px;
   height: 46px;
   font-size: 1.2rem;
 }
@@ -268,12 +313,17 @@
   font-size: 2.2rem;
 }
 
-.learning-game-files { position: relative; font-size: .9rem; }
-.learning-game-files summary { cursor: pointer; padding: .45rem .6rem; }
-.learning-game-files[open] > div {
+.word-weaver-app .learning-game-files { position: relative; font-size: .9rem; }
+.word-weaver-app .learning-game-files summary {
+  cursor: pointer;
+  padding: .45rem .6rem;
+  min-height: var(--weaver-touch-target);
+  box-sizing: border-box;
+}
+.word-weaver-app .learning-game-files[open] > div {
   display: flex;
   flex-wrap: wrap;
   gap: .3rem;
 }
-.learning-game-files button { min-height: 2rem; }
-.learning-game-files [role="status"] { display: block; overflow-wrap: anywhere; }
+.word-weaver-app .learning-game-files button { min-height: var(--weaver-touch-target); }
+.word-weaver-app .learning-game-files [role="status"] { display: block; overflow-wrap: anywhere; }

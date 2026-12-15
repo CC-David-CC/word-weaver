@@ -159,7 +159,6 @@ export class WordWeaverSession {
 
   submit() {
     if (this.#state.phase !== "solve") throw Error("The word session is complete.");
-    this.#state.attempts++;
     const target = this.word;
     const attempt = target.split("").map((_, slot) => {
       if (this.#state.revealed[slot] !== null) return this.#state.revealed[slot];
@@ -167,6 +166,7 @@ export class WordWeaverSession {
       return tileId === null ? null : this.#state.tiles.find(tile => tile.id === tileId)?.letter ?? null;
     });
     if (attempt.some(letter => letter === null)) throw Error("Fill every slot before submitting.");
+    this.#state.attempts++;
     const mismatch = attempt.findIndex((letter, index) => letter !== target[index]);
     if (mismatch >= 0) {
       this.#state.wordAttempts++;
@@ -241,6 +241,7 @@ function validatePayload(state) {
     }
     return;
   }
+  if (state.index >= WORDS_PER_SESSION) throw Error("Invalid active Word Weaver state.");
   const target = state.words[state.index].spelling;
   if (!Array.isArray(state.slots) || state.slots.length !== target.length ||
       !Array.isArray(state.revealed) || state.revealed.length !== target.length ||
@@ -259,7 +260,7 @@ function validatePayload(state) {
     }
   });
   state.revealed.forEach((letter, slot) => {
-    if (letter !== null && letter !== target[slot]) throw Error("Invalid revealed letter.");
+    if (letter !== null && (letter !== target[slot] || state.slots[slot] !== null)) throw Error("Invalid revealed letter.");
   });
   const targetCounts = letterCounts(target);
   for (const [letter, count] of Object.entries(targetCounts)) {

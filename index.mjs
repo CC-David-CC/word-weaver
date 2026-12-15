@@ -32,14 +32,14 @@ export function mount(host, options = {}) {
   const root = createElement(host, 'div', 'window-content word-weaver-app');
 
   let session = new WordWeaverSession(`weaver-${Date.now()}`);
-  let selectedTileId = null;
+  let selectedSlot = null;
   let disposed = false;
   let resizeObserver = null;
 
   // Header
   const header = createElement(host, 'header', 'weaver-header');
   const titleGroup = createElement(host, 'div', 'weaver-title-group');
-  const title = createElement(host, 'h1', 'weaver-title', '🔤 Word Weaver');
+  const title = createElement(host, 'h1', 'weaver-title', 'Word Weaver');
   titleGroup.append(title);
 
   const stats = createElement(host, 'div', 'weaver-stats');
@@ -71,139 +71,162 @@ export function mount(host, options = {}) {
   const tilesPool = createElement(host, 'div', 'weaver-tiles-pool');
   tilesSection.append(tilesPool);
 
-  // Controls Footer
+  const feedback = createElement(host, 'p', 'weaver-feedback');
+  feedback.setAttribute('role', 'status');
+  feedback.setAttribute('aria-live', 'polite');
+  feedback.setAttribute('aria-atomic', 'true');
+
   const controls = createElement(host, 'footer', 'weaver-controls');
-  const hintBtn = createElement(host, 'button', 'weaver-btn weaver-btn-secondary', '💡 Hint Letter');
-  hintBtn.onclick = () => {
-    if (session.phase === 'solve') {
-      try {
-        session.hint();
-        render();
-      } catch {}
-    }
-  };
-
-  const submitBtn = createElement(host, 'button', 'weaver-btn weaver-btn-primary', 'Check Spelling ▶');
-  submitBtn.onclick = () => {
-    if (session.phase === 'solve') {
-      try {
-        session.submit();
-        selectedTileId = null;
-        render();
-      } catch {}
-    }
-  };
-
-  const newGameBtn = createElement(host, 'button', 'weaver-btn weaver-btn-outline', '🔄 New Words');
-  newGameBtn.onclick = () => {
-    session = new WordWeaverSession(`weaver-${Date.now()}`);
-    selectedTileId = null;
-    render();
-  };
+  const hintBtn = createElement(host, 'button', 'weaver-btn weaver-btn-secondary', 'Hint Letter');
+  const submitBtn = createElement(host, 'button', 'weaver-btn weaver-btn-primary', 'Check Spelling');
+  const newGameBtn = createElement(host, 'button', 'weaver-btn weaver-btn-outline', 'New Words');
 
   controls.append(hintBtn, submitBtn, newGameBtn);
-
-  main.append(clueCard, slotsSection, tilesSection);
+  main.append(clueCard, slotsSection, tilesSection, feedback);
   root.append(header, main, controls);
 
-  function handleTileClick(tile) {
-    if (session.phase !== 'solve') return;
-
-    if (tile.placedAt !== null) {
-      // Return placed tile back to pool
-      session.returnTile(tile.id);
-      selectedTileId = null;
-      render();
-    } else {
-      // Find first empty slot that is not revealed
-      const emptySlot = session.slots.findIndex((s, idx) => s === null && session.revealed[idx] === null);
-      if (emptySlot >= 0) {
-        session.place(tile.id, emptySlot);
-        selectedTileId = null;
-        render();
-      } else {
-        selectedTileId = tile.id;
-        render();
-      }
-    }
+  function firstEmpty() {
+    const revealed = session.revealed;
+    return session.slots.findIndex((tile, i) => tile === null && revealed[i] === null);
   }
 
-  function handleSlotClick(slotIdx) {
-    if (session.phase !== 'solve') return;
+  function focusTile() {
+    const tile = tilesPool.querySelector?.('button:enabled');
+    (tile || submitBtn).focus?.();
+  }
 
-    const tileIdInSlot = session.slots[slotIdx];
-    if (tileIdInSlot !== null) {
-      session.returnTile(tileIdInSlot);
-      render();
+  hintBtn.onclick = () => {
+    if (disposed || session.phase !== 'solve' || firstEmpty() < 0) return;
+    const {slot, letter} = session.hint();
+    selectedSlot = null;
+    const next = firstEmpty() < 0 ? 'Check your spelling.' : 'This letter stays in place.';
+    render(`Hint: letter ${slot + 1} is ${letter.toUpperCase()}. ${next}`);
+    if (firstEmpty() < 0) submitBtn.focus?.();
+  };
+
+  submitBtn.onclick = () => {
+    if (disposed || session.phase !== 'solve') return;
+    const missing = firstEmpty();
+    if (missing >= 0) {
+      selectedSlot = missing;
+      render(`Letter ${missing + 1} is empty. Choose a tile to fill it.`);
+      slotsRow.children[missing].focus?.();
       return;
     }
-
-    if (selectedTileId !== null && session.revealed[slotIdx] === null) {
-      try {
-        session.place(selectedTileId, slotIdx);
-        selectedTileId = null;
-        render();
-      } catch {}
+    const word = session.word.toUpperCase();
+    const result = session.submit();
+    selectedSlot = null;
+    if (result.correct) {
+      render(`Correct! ${word} earns ${result.reward} points.`);
+    } else {
+      render(`Check letter ${result.mismatch + 1}. You used ${result.attempted.toUpperCase()}. Try again with the returned tiles.`);
     }
+    if (result.done) newGameBtn.focus?.();
+    else focusTile();
+  };
+
+  function restore(snapshot) {
+    session = WordWeaverSession.fromSave(snapshot);
+    selectedSlot = null;
+    render();
+  }
+
+  newGameBtn.onclick = () => {
+    if (disposed) return false;
+    const snapshot = new WordWeaverSession(`weaver-${Date.now()}`).encodeSave();
+    if (files.newDocument) return files.newDocument(snapshot);
+    if (host?.storage?.workspaceFileContext) return false;
+    restore(snapshot);
+    return true;
+  };
+
+  function handleSlotClick(slot) {
+    if (disposed || session.phase !== 'solve' || session.revealed[slot] !== null) return;
+    const tile = session.slots[slot];
+    if (tile !== null) session.returnTile(tile);
+    selectedSlot = slot;
+    render(`Choose a tile for letter ${slot + 1}.`);
+    focusTile();
   }
 
   function renderSlots() {
     slotsRow.replaceChildren();
-    const slots = session.slots;
-    const revealed = session.revealed;
-    const tiles = session.tiles;
-
+    const {slots, revealed, tiles} = session.state;
     slots.forEach((tileId, idx) => {
-      const slotBox = createElement(host, 'button', 'weaver-slot');
-      slotBox.setAttribute?.('aria-label', `Letter slot ${idx + 1}`);
-
+      const box = createElement(host, 'button', 'weaver-slot');
+      const label = `Letter slot ${idx + 1}`;
       if (revealed[idx] !== null) {
-        slotBox.classList?.add('slot-revealed');
-        slotBox.textContent = revealed[idx].toUpperCase();
+        box.classList?.add('slot-revealed');
+        box.textContent = revealed[idx].toUpperCase();
+        box.disabled = true;
+        box.setAttribute('aria-label', label + ', ' + box.textContent + ', hint');
       } else if (tileId !== null) {
-        const t = tiles.find(tile => tile.id === tileId);
-        slotBox.classList?.add('slot-filled');
-        slotBox.textContent = t ? t.letter.toUpperCase() : '';
+        box.classList?.add('slot-filled');
+        box.textContent = tiles.find(t => t.id === tileId).letter.toUpperCase();
+        box.setAttribute('aria-label', label + ', ' + box.textContent + ', remove');
       } else {
-        slotBox.classList?.add('slot-empty');
-        slotBox.textContent = '_';
+        box.classList?.add('slot-empty');
+        box.textContent = '_';
+        box.setAttribute('aria-label', label + ', empty');
+        box.setAttribute('aria-pressed', String(idx === selectedSlot));
       }
-
-      slotBox.onclick = () => handleSlotClick(idx);
-      slotsRow.append(slotBox);
+      box.onclick = () => handleSlotClick(idx);
+      slotsRow.append(box);
     });
   }
 
   function renderTiles() {
     tilesPool.replaceChildren();
-    session.tiles.forEach(t => {
-      const btn = createElement(host, 'button', 'weaver-tile');
-      if (t.placedAt !== null) btn.classList?.add('tile-placed');
-      if (selectedTileId === t.id) btn.classList?.add('tile-selected');
-
-      btn.textContent = t.letter.toUpperCase();
-      btn.onclick = () => handleTileClick(t);
+    const {tiles, revealed} = session.state;
+    const next = selectedSlot ?? firstEmpty();
+    // Reserve one physical tile per hint, including repeated letters.
+    const reserved = revealed.filter(Boolean);
+    for (const t of tiles) {
+      const btn = createElement(host, 'button', 'weaver-tile', t.letter.toUpperCase());
+      const hint = reserved.indexOf(t.letter);
+      if (t.placedAt !== null || hint >= 0) {
+        if (t.placedAt === null) reserved.splice(hint, 1);
+        btn.classList?.add('tile-placed');
+        btn.disabled = true;
+      } else {
+        btn.disabled = next < 0;
+        btn.onclick = () => {
+          if (disposed || btn.disabled || session.phase !== 'solve') return;
+          session.place(t.id, next);
+          selectedSlot = null;
+          render();
+          focusTile();
+        };
+      }
       tilesPool.append(btn);
-    });
+    }
   }
 
-  function render() {
+  function render(message) {
     if (disposed) return;
     const state = session.state;
     progressBadge.textContent = `Word ${Math.min(state.index + 1, 8)} / 8`;
-    starsBadge.textContent = `⭐ ${session.stars} stars`;
+    starsBadge.textContent = `${session.stars} stars`;
     scoreBadge.textContent = `Score: ${session.score}`;
 
-    if (session.phase === 'done') {
-      clueTitle.textContent = '🎉 Lexicon Mastered!';
-      clueText.textContent = `Magnificent vocabulary craftsmanship! You spelled all 8 words with ${session.stars} stars and a score of ${session.score}.`;
+    const done = session.phase === 'done';
+    hintBtn.disabled = done || firstEmpty() < 0;
+    submitBtn.disabled = done;
+    slotsSection.hidden = tilesSection.hidden = done;
+    if (done) {
+      feedback.textContent = message || 'Choose New Words for another round.';
+      clueTitle.textContent = 'All 8 words complete!';
+      clueText.textContent = `You spelled all 8 words with ${session.stars} stars and a score of ${session.score}.`;
       slotsRow.replaceChildren();
       tilesPool.replaceChildren();
       return;
     }
 
     clueTitle.textContent = `Definition (Length: ${session.word?.length || 0} letters)`;
-    clueText.textContent = session.currentDefinition || 'Form the word by placing letter tiles in the slots above:';
+    clueText.textContent = session.currentDefinition;
+    feedback.textContent = message || (firstEmpty() < 0
+      ? 'Check your spelling or select a letter to replace it.'
+      : 'Choose tiles to spell the word. Select a slot to change a letter.');
 
     renderSlots();
     renderTiles();
@@ -214,11 +237,7 @@ export function mount(host, options = {}) {
     id: 'word-weaver',
     title: 'Word Weaver',
     serialize: () => session.encodeSave(),
-    restore(snapshot) {
-      session = WordWeaverSession.fromSave(snapshot);
-      selectedTileId = null;
-      render();
-    },
+    restore,
   });
 
   render();
